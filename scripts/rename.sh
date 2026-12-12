@@ -47,6 +47,9 @@ git ls-files | grep example | sort -r | while read -r path; do
 done
 find . -depth -type d -name '*example*' -not -path './.git/*' -empty -delete
 
+sed -i.bak '/^      deploy: false$/d' .github/workflows/ci.yml
+rm -- .github/workflows/ci.yml.bak
+
 buf generate
 go mod tidy
 go build ./...

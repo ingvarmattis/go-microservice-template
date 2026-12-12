@@ -89,10 +89,11 @@ jobs:
 | Event | Lint | Vet, tests, build | Image `ghcr.io/<owner>/<repo>` | Deploy |
 |---|---|---|---|---|
 | pull request | yes | yes | built, not pushed | no |
-| push to `main` | no | yes | `:<sha>`, `:latest` | yes, when `TS_CLIENT_ID` is set |
+| push to `main` | no | yes | `:<sha>`, `:latest` | yes, unless `deploy: false` |
 
 Deploy applies every `*.yaml` in `deploy/k8s` with `IMAGE_PLACEHOLDER` replaced by the image and waits for
-`deployment/<name>` in namespace `<name>` (`namespace` input to override). Other inputs: `main-package`, `manifests`,
+`deployment/<name>` in namespace `<name>` (`namespace` input to override). This repository passes `deploy: false`;
+`make rename` removes it. Other inputs: `main-package`, `manifests`,
 `environment`, `cluster-host`, `rollout-timeout`, `golangci-lint-version`, `kubectl-version`.
 
 To deploy a new service to the k3s cluster:

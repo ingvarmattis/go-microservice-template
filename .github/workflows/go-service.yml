@@ -18,11 +18,14 @@ on:
         description: Directory with manifests; IMAGE_PLACEHOLDER is replaced with the pushed image
         type: string
         default: deploy/k8s
+      deploy:
+        description: Deploy to the cluster on pushes to main
+        type: boolean
+        default: true
       environment:
         type: string
         default: production
       tailscale-client-id:
-        description: Deploy runs only when this is set
         type: string
         default: ""
       tailscale-audience:
@@ -129,7 +132,7 @@ jobs:
 
   deploy:
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.tailscale-client-id != ''
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.deploy
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     permissions:
