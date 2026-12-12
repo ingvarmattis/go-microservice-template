@@ -5,52 +5,45 @@ import (
 	"errors"
 	"fmt"
 
-	exampleRepo "github.com/ingvarmattis/example/src/repositories/example"
+	repoexample "github.com/ingvarmattis/example/src/repositories/example"
 )
-
-const serviceName = "example-service"
 
 var ErrNotFound = errors.New("not found")
 
-//go:generate bash -c "mkdir -p mocks"
-//go:generate mockgen -source=service.go -destination=mocks/mocks.go -package=mocks
-type exampleStorage interface {
+type storage interface {
 	ServiceName(ctx context.Context) (string, error)
-	RegisterService(ctx context.Context, serviceName string) error
-	Exists(ctx context.Context, serviceName string) (bool, error)
+	RegisterService(ctx context.Context, name string) error
+	Exists(ctx context.Context, name string) (bool, error)
 }
 
 type Service struct {
-	exampleStorage exampleStorage
+	storage storage
 }
 
-func NewService(ctx context.Context, exampleStorage exampleStorage) (*Service, error) {
-	service := &Service{exampleStorage: exampleStorage}
-
-	if err := service.exampleStorage.RegisterService(ctx, serviceName); err != nil {
-		return nil, fmt.Errorf("failed register service | %w", err)
+func NewService(ctx context.Context, serviceName string, storage storage) (*Service, error) {
+	if err := storage.RegisterService(ctx, serviceName); err != nil {
+		return nil, fmt.Errorf("register service | %w", err)
 	}
 
-	return service, nil
+	return &Service{storage: storage}, nil
 }
 
 func (s *Service) ServiceName(ctx context.Context) (string, error) {
-	svcName, err := s.exampleStorage.ServiceName(ctx)
+	name, err := s.storage.ServiceName(ctx)
+	if errors.Is(err, repoexample.ErrNotFound) {
+		return "", ErrNotFound
+	}
 	if err != nil {
-		if errors.Is(err, exampleRepo.ErrNotFound) {
-			return "", ErrNotFound
-		}
-
-		return "", fmt.Errorf("cannot auth | %w", err)
+		return "", fmt.Errorf("service name | %w", err)
 	}
 
-	return svcName, nil
+	return name, nil
 }
 
-func (s *Service) Exists(ctx context.Context, serviceName string) (bool, error) {
-	exists, err := s.exampleStorage.Exists(ctx, serviceName)
+func (s *Service) Exists(ctx context.Context, name string) (bool, error) {
+	exists, err := s.storage.Exists(ctx, name)
 	if err != nil {
-		return false, fmt.Errorf("cannot auth | %w", err)
+		return false, fmt.Errorf("exists | %w", err)
 	}
 
 	return exists, nil

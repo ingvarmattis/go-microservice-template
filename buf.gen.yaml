@@ -1,0 +1,21 @@
+version: v2
+plugins:
+  - remote: buf.build/protocolbuffers/go:v1.36.12
+    out: .
+    opt: module=github.com/ingvarmattis/example
+  - remote: buf.build/grpc/go:v1.6.2
+    out: .
+    opt: module=github.com/ingvarmattis/example
+  - remote: buf.build/community/planetscale-vtprotobuf:v0.6.0
+    out: .
+    opt:
+      - module=github.com/ingvarmattis/example
+      - features=marshal+unmarshal+size
+  - remote: buf.build/grpc-ecosystem/gateway:v2.34.0
+    out: .
+    opt:
+      - module=github.com/ingvarmattis/example
+      - allow_delete_body=true
+  - remote: buf.build/grpc-ecosystem/openapiv2:v2.34.0
+    out: gen/docs
+    opt: allow_delete_body=true

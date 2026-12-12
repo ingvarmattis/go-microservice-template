@@ -1,64 +1,41 @@
 package config
 
 import (
+	"errors"
 	"fmt"
-	"os"
 	"time"
 
-	"github.com/kelseyhightower/envconfig"
+	"github.com/caarlos0/env/v11"
 )
 
+var ErrTelegramChats = errors.New("EXAMPLE_TELEGRAM_ALLOWED_CHAT_IDS is required when EXAMPLE_TELEGRAM_TOKEN is set")
+
 type Config struct {
-	Debug bool `envconfig:"EXAMPLE_SERVICE_DEBUG" default:"false"`
+	Debug                       bool   `env:"EXAMPLE_DEBUG" envDefault:"false"`
+	ServiceName                 string `env:"EXAMPLE_SERVICE_NAME" envDefault:"example"`
+	GRPCServerListenPort        int    `env:"EXAMPLE_GRPC_SERVER_LISTEN_PORT" envDefault:"8000"`
+	HTTPServerListenPort        int    `env:"EXAMPLE_HTTP_SERVER_LISTEN_PORT" envDefault:"8001"`
+	HTTPMetricsServerListenPort int    `env:"EXAMPLE_HTTP_METRICS_SERVER_LISTEN_PORT" envDefault:"8002"`
 
-	GRPCServerListenPort int `envconfig:"EXAMPLE_SERVICE_GRPC_SERVER_LISTEN_PORT" required:"true"`
-	HTTPServerListenPort int `envconfig:"EXAMPLE_SERVICE_HTTP_SERVER_LISTEN_PORT" required:"true"`
+	PostgresURL string `env:"EXAMPLE_POSTGRES_URL,required"`
 
-	HostName    string `envconfig:"EXAMPLE_SERVICE_HOST_NAME"`
-	ServiceName string `envconfig:"EXAMPLE_SERVICE_SERVICE_NAME"`
+	OpenTelemetryCollectorURL string `env:"EXAMPLE_OPENTELEMETRY_COLLECTOR_URL"`
+	OpenTelemetryUseTLS       bool   `env:"EXAMPLE_OPENTELEMETRY_USE_TLS" envDefault:"false"`
 
-	PostgresConfig PostgresConfig
-	MetricsConfig  MetricsConfig
-	TracingConfig  TracingConfig
-	TelegramConfig TelegramConfig
-}
-
-type TelegramConfig struct {
-	Enabled        bool          `envconfig:"EXAMPLE_SERVICE_TELEGRAM_ENABLED" default:"false"`
-	Token          string        `envconfig:"EXAMPLE_SERVICE_TELEGRAM_TOKEN" default:""`
-	Timeout        time.Duration `envconfig:"EXAMPLE_SERVICE_TELEGRAM_TIMEOUT" default:"10s"`
-	AllowedChatIDs []int64       `envconfig:"EXAMPLE_SERVICE_TELEGRAM_ALLOWED_CHAT_IDS"`
+	TelegramToken          string        `env:"EXAMPLE_TELEGRAM_TOKEN"`
+	TelegramPollTimeout    time.Duration `env:"EXAMPLE_TELEGRAM_POLL_TIMEOUT" envDefault:"10s"`
+	TelegramAllowedChatIDs []int64       `env:"EXAMPLE_TELEGRAM_ALLOWED_CHAT_IDS"`
 }
 
 func FromEnv() (*Config, error) {
-	cfg := &Config{}
-
-	if hostName, err := os.Hostname(); err == nil {
-		cfg.HostName = hostName
+	cfg, err := env.ParseAs[Config]()
+	if err != nil {
+		return nil, fmt.Errorf("parse environment | %w", err)
 	}
 
-	if err := envconfig.Process("EXAMPLE_SERVICE", cfg); err != nil {
-		return nil, fmt.Errorf("error while parsing environment variables | %w", err)
+	if cfg.TelegramToken != "" && len(cfg.TelegramAllowedChatIDs) == 0 {
+		return nil, ErrTelegramChats
 	}
 
-	return cfg, nil
-}
-
-type PostgresConfig struct {
-	URL string `envconfig:"EXAMPLE_SERVICE_POSTGRES_URL" required:"true"`
-}
-
-type MetricsConfig struct {
-	Enabled bool `envconfig:"EXAMPLE_SERVICE_METRICS_ENABLED" required:"true"`
-	Port    int  `envconfig:"EXAMPLE_SERVICE_HTTP_METRICS_SERVER_LISTEN_PORT" required:"true"`
-}
-
-type TracingConfig struct {
-	Enabled bool   `envconfig:"EXAMPLE_SERVICE_OPENTELEMETRY_ENABLED" required:"true"`
-	URL     string `envconfig:"EXAMPLE_SERVICE_OPENTELEMETRY_COLLECTOR_URL" required:"true"`
-	UseTLS  bool   `envconfig:"EXAMPLE_SERVICE_OPENTELEMETRY_USE_TLS" required:"true"`
-}
-
-type OpenAIConfig struct {
-	APIKey string `envconfig:"EXAMPLE_SERVICE_OPENAI_API_KEY" required:"true"`
+	return &cfg, nil
 }

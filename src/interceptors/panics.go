@@ -6,30 +6,34 @@ import (
 	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.uber.org/zap"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/ingvarmattis/example/src/log"
 )
 
 func UnaryServerPanicsInterceptor(logger *log.Zap, serviceName string) grpc.UnaryServerInterceptor {
-	serviceName = strings.ReplaceAll(serviceName, "-", "_")
-
-	panicsCounter := prometheus.NewCounterVec(prometheus.CounterOpts{
-		Namespace: serviceName,
+	panics := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Namespace: strings.ReplaceAll(serviceName, "-", "_"),
 		Subsystem: "grpc",
 		Name:      "panics_count",
 		Help:      "Panics count by method.",
 	}, []string{"method"})
 
-	prometheus.MustRegister(panicsCounter)
+	prometheus.MustRegister(panics)
 
-	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		method := extractShortMethodName(info.FullMethod)
-
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp any, err error) {
 		defer func() {
 			if r := recover(); r != nil {
-				logger.Warn("panic: " + string(debug.Stack()))
-				panicsCounter.WithLabelValues(method).Inc()
+				logger.Error("panic in grpc handler",
+					zap.String("method", info.FullMethod),
+					zap.Any("panic", r),
+					zap.ByteString("stack", debug.Stack()))
+				panics.WithLabelValues(shortMethodName(info.FullMethod)).Inc()
+
+				resp, err = nil, status.Error(codes.Internal, "internal error")
 			}
 		}()
 

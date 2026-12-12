@@ -2,6 +2,7 @@ package box
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -10,120 +11,112 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
-	sdkTrace "go.opentelemetry.io/otel/sdk/trace"
-	semconv "go.opentelemetry.io/otel/semconv/v1.4.0"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.40.0"
 	"go.opentelemetry.io/otel/trace"
-	"google.golang.org/grpc/credentials"
+	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/ingvarmattis/example/src/config"
 	"github.com/ingvarmattis/example/src/log"
 )
 
-const NotOperational = "noop"
-
 type Env struct {
 	Config *config.Config
 
 	PGXPool *pgxpool.Pool
+	Logger  *log.Zap
 
-	Logger *log.Zap
-
-	TraceProvider *sdkTrace.TracerProvider
 	Tracer        trace.Tracer
+	traceProvider *sdktrace.TracerProvider
 }
 
 func NewENV(ctx context.Context) (*Env, error) {
-	cfg, err := provideConfig()
-	if err != nil {
-		return nil, fmt.Errorf("cannot provide config | %w", err)
-	}
-
-	pgPool, err := providePGXPool(ctx, cfg.PostgresConfig.URL)
-	if err != nil {
-		return nil, fmt.Errorf("error creating postgres connection | %w", err)
-	}
-
-	logger := provideLogger()
-
-	tracer, traceProvider, err := provideTracer(ctx, cfg.TracingConfig.Enabled, cfg.ServiceName, cfg.TracingConfig.URL, cfg.TracingConfig.UseTLS)
-	if err != nil {
-		return nil, fmt.Errorf("error creating tracer | %w", err)
-	}
-
-	return &Env{
-		Config:        cfg,
-		PGXPool:       pgPool,
-		Logger:        logger,
-		Tracer:        tracer,
-		TraceProvider: traceProvider,
-	}, nil
-}
-
-func provideConfig() (*config.Config, error) {
 	cfg, err := config.FromEnv()
 	if err != nil {
-		return nil, fmt.Errorf("cannot parse config from environment | %w", err)
+		return nil, err
 	}
 
-	return cfg, nil
+	pool, err := newPGXPool(ctx, cfg.PostgresURL)
+	if err != nil {
+		return nil, fmt.Errorf("postgres | %w", err)
+	}
+
+	e := &Env{
+		Config:  cfg,
+		PGXPool: pool,
+		Logger:  log.NewZap(cfg.Debug),
+		Tracer:  noop.NewTracerProvider().Tracer(cfg.ServiceName),
+	}
+
+	if cfg.OpenTelemetryCollectorURL != "" {
+		if e.traceProvider, err = newTraceProvider(ctx, cfg); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("tracing | %w", err)
+		}
+
+		e.Tracer = e.traceProvider.Tracer(cfg.ServiceName)
+	}
+
+	return e, nil
 }
 
-func providePGXPool(ctx context.Context, connConfig string) (*pgxpool.Pool, error) {
+func (e *Env) TracingEnabled() bool {
+	return e.traceProvider != nil
+}
+
+func (e *Env) Close(ctx context.Context) error {
+	var errs []error
+
+	if e.traceProvider != nil {
+		errs = append(errs, e.traceProvider.Shutdown(ctx))
+	}
+
+	e.PGXPool.Close()
+	errs = append(errs, e.Logger.Close())
+
+	return errors.Join(errs...)
+}
+
+func newPGXPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 
-	databaseConfig, err := pgxpool.ParseConfig(connConfig)
+	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
-		return nil, fmt.Errorf("error parsing config | %w", err)
+		return nil, fmt.Errorf("parse url | %w", err)
 	}
 
-	pool, err := pgxpool.NewWithConfig(ctx, databaseConfig)
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("error creating pool | %w", err)
+		return nil, fmt.Errorf("create pool | %w", err)
 	}
 
 	if err = pool.Ping(ctx); err != nil {
-		return nil, fmt.Errorf("error pinging pool | %w", err)
+		pool.Close()
+		return nil, fmt.Errorf("ping | %w", err)
 	}
 
 	return pool, nil
 }
 
-func provideLogger() *log.Zap {
-	return log.NewZap()
-}
-
-func provideTracer(
-	ctx context.Context, enabled bool, serviceName, openTelemetryCollectorURL string, secureConnection bool,
-) (trace.Tracer, *sdkTrace.TracerProvider, error) {
-	if !enabled {
-		tracer := otel.Tracer(NotOperational)
-		return tracer, nil, nil
+func newTraceProvider(ctx context.Context, cfg *config.Config) (*sdktrace.TracerProvider, error) {
+	opts := []otlptracegrpc.Option{otlptracegrpc.WithEndpoint(cfg.OpenTelemetryCollectorURL)}
+	if !cfg.OpenTelemetryUseTLS {
+		opts = append(opts, otlptracegrpc.WithInsecure())
 	}
 
-	exporter, err := otlptracegrpc.New(ctx, func() otlptracegrpc.Option {
-		if secureConnection {
-			return otlptracegrpc.WithInsecure()
-		} else {
-			return otlptracegrpc.WithTLSCredentials(credentials.NewClientTLSFromCert(nil, ""))
-		}
-	}(),
-		otlptracegrpc.WithEndpoint(openTelemetryCollectorURL),
-	)
-
+	exporter, err := otlptracegrpc.New(ctx, opts...)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
-	res := resource.NewWithAttributes(semconv.SchemaURL, semconv.ServiceNameKey.String(serviceName))
-
-	tp := sdkTrace.NewTracerProvider(
-		sdkTrace.WithBatcher(exporter),
-		sdkTrace.WithResource(res),
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithBatcher(exporter),
+		sdktrace.WithResource(resource.NewWithAttributes(semconv.SchemaURL, semconv.ServiceName(cfg.ServiceName))),
 	)
 
 	otel.SetTracerProvider(tp)
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 
-	return otel.Tracer(serviceName), tp, nil
+	return tp, nil
 }

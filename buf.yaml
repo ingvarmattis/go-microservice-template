@@ -1,0 +1,8 @@
+version: v2
+modules:
+  - path: gen/protos
+deps:
+  - buf.build/googleapis/googleapis
+lint:
+  use:
+    - MINIMAL

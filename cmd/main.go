@@ -2,170 +2,150 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"os/signal"
-	"reflect"
-	"sync"
 	"syscall"
 	"time"
 
 	"go.uber.org/zap"
+	"golang.org/x/sync/errgroup"
+	"google.golang.org/grpc"
 
+	"github.com/ingvarmattis/example/build/app/migrations"
 	"github.com/ingvarmattis/example/gen/servergrpc/server"
 	"github.com/ingvarmattis/example/src/box"
+	_ "github.com/ingvarmattis/example/src/grpccodec"
+	"github.com/ingvarmattis/example/src/interceptors"
 	"github.com/ingvarmattis/example/src/log"
+	"github.com/ingvarmattis/example/src/migrate"
+	repoexample "github.com/ingvarmattis/example/src/repositories/example"
+	rpcexample "github.com/ingvarmattis/example/src/rpctransport/example"
+	"github.com/ingvarmattis/example/src/services"
+	svcexample "github.com/ingvarmattis/example/src/services/example"
+	"github.com/ingvarmattis/example/src/telegram"
 )
+
+const shutdownTimeout = 20 * time.Second
 
 func main() {
-	serverCTX, serverCancel := context.WithCancel(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	err := run(ctx)
+	stop()
 
-	envBox, err := box.NewENV(serverCTX)
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
-
-	resources, err := box.NewResources(serverCTX, envBox)
-	if err != nil {
-		panic(err)
-	}
-
-	// working functions
-	workingFunctions := []func() error{
-		func() error {
-			if grpcServerErr := resources.GRPCServer.Serve(
-				envBox.Config.ServiceName, &envBox.Config.GRPCServerListenPort,
-			); grpcServerErr != nil {
-				return fmt.Errorf("cannot start grpc server | %w", grpcServerErr)
-			}
-
-			return nil
-		},
-		func() error {
-			if httpServerErr := resources.GRPCServer.ServeHTTP(
-				&envBox.Config.HTTPServerListenPort,
-			); httpServerErr != nil && !errors.Is(httpServerErr, http.ErrServerClosed) {
-				return fmt.Errorf("cannot start http server | %w", httpServerErr)
-			}
-
-			return nil
-		},
-		func() error {
-			resources.TelegramBot.Start()
-			return nil
-		},
-		func() error {
-			if resources.MetricsServer.Name() == server.NotOperational {
-				return nil
-			}
-
-			if httpMetricsErr := resources.MetricsServer.ListenAndServe(); httpMetricsErr != nil &&
-				!errors.Is(httpMetricsErr, http.ErrServerClosed) {
-				return fmt.Errorf("cannot start http metrics server | %w", httpMetricsErr)
-			}
-
-			return nil
-		},
-	}
-
-	for i := range len(workingFunctions) {
-		go func() {
-			if err = workingFunctions[i](); err != nil {
-				envBox.Logger.Error("working function failed", zap.Error(err))
-				os.Exit(1)
-			}
-		}()
-	}
-
-	gracefullShutdown(
-		envBox.Logger,
-		resources.GRPCServer, envBox.PGXPool, resources.TelegramBot,
-		resources.MetricsServer,
-		envBox.TraceProvider,
-	)
-
-	serverCancel()
-
-	envBox.Logger.Info("service has been shutdown")
 }
 
-type (
-	closer interface {
-		Close()
+func run(ctx context.Context) error {
+	env, err := box.NewENV(ctx)
+	if err != nil {
+		return fmt.Errorf("init | %w", err)
 	}
-	metricsCloser interface {
-		Close() error
-		Name() string
+	defer closeEnv(env)
+
+	logger := env.Logger
+	cfg := env.Config
+
+	applied, err := migrate.Up(ctx, env.PGXPool, migrations.FS)
+	if err != nil {
+		return fmt.Errorf("migrate | %w", err)
 	}
-	shutdowner interface {
-		Shutdown(ctx context.Context) error
-	}
-)
+	logger.Info("migrations", zap.Strings("applied", applied))
 
-func gracefullShutdown(
-	logger *log.Zap,
-	serverGRPC, pgxPool, telegramBot closer,
-	metricsServerHTTP metricsCloser,
-	traceProvider shutdowner,
-) {
-	quit := make(chan os.Signal, 1)
-	signal.Notify(
-		quit, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT,
-	)
-	<-quit
-
-	logger.Info("shutting down service...")
-
-	shutdownWG := &sync.WaitGroup{}
-	shutdownFunctions := []func(){
-		func() {
-			defer shutdownWG.Done()
-			serverGRPC.Close()
-		},
-		func() {
-			defer shutdownWG.Done()
-			if metricsServerHTTP.Name() == server.NotOperational {
-				return
-			}
-
-			if err := metricsServerHTTP.Close(); err != nil {
-				logger.Error("failed to close metrics server", zap.Error(err))
-			}
-		},
-		func() {
-			defer shutdownWG.Done()
-			telegramBot.Close()
-		},
-		func() {
-			defer shutdownWG.Done()
-			pgxPool.Close()
-		},
-		func() {
-			defer shutdownWG.Done()
-
-			if !reflect.ValueOf(traceProvider).IsNil() {
-				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-				defer cancel()
-
-				if err := traceProvider.Shutdown(ctx); err != nil {
-					logger.Error("failed to close tracer", zap.Error(err))
-				}
-			}
-		},
-		func() {
-			defer shutdownWG.Done()
-			if err := logger.Close(); err != nil {
-				logger.Error("failed to close logger", zap.Error(err))
-			}
-		},
-	}
-	shutdownWG.Add(len(shutdownFunctions))
-
-	for _, shutdown := range shutdownFunctions {
-		go shutdown()
+	handlers, err := newExampleHandlers(ctx, env)
+	if err != nil {
+		return err
 	}
 
-	shutdownWG.Wait()
+	bot, err := newTelegramBot(env)
+	if err != nil {
+		return err
+	}
+
+	srv, err := server.NewServer(ctx, &server.NewServerOptions{
+		ServiceName:       cfg.ServiceName,
+		GRPCPort:          cfg.GRPCServerListenPort,
+		HTTPPort:          cfg.HTTPServerListenPort,
+		ExampleHandlers:   handlers,
+		Logger:            logger,
+		UnaryInterceptors: unaryInterceptors(env),
+	})
+	if err != nil {
+		return err
+	}
+
+	metricsServer := server.NewMetricsServer(logger, cfg.HTTPMetricsServerListenPort)
+
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return srv.Serve(gctx, cfg.GRPCServerListenPort) })
+	g.Go(srv.ServeHTTP)
+	g.Go(metricsServer.ListenAndServe)
+	g.Go(func() error { return bot.Run(gctx) })
+	g.Go(func() error { return shutdown(gctx, logger, srv, metricsServer) })
+
+	if err = g.Wait(); err != nil {
+		return err
+	}
+
+	logger.Info("service has been shut down")
+
+	return nil
+}
+
+func unaryInterceptors(env *box.Env) []grpc.UnaryServerInterceptor {
+	cfg := env.Config
+
+	unary := []grpc.UnaryServerInterceptor{
+		interceptors.UnaryServerPanicsInterceptor(env.Logger, cfg.ServiceName),
+		interceptors.UnaryServerMetricsInterceptor(cfg.ServiceName),
+	}
+	if env.TracingEnabled() {
+		unary = append(unary, interceptors.UnaryServerTraceInterceptor(env.Tracer, cfg.ServiceName))
+	}
+
+	return append(unary, interceptors.UnaryServerLogInterceptor(env.Logger, cfg.Debug))
+}
+
+func newExampleHandlers(ctx context.Context, env *box.Env) (*rpcexample.Handlers, error) {
+	exampleService, err := svcexample.NewService(ctx, env.Config.ServiceName, repoexample.NewPostgres(env.PGXPool))
+	if err != nil {
+		return nil, fmt.Errorf("example service | %w", err)
+	}
+
+	return &rpcexample.Handlers{
+		Service: services.SvcLayer{ExampleService: exampleService},
+	}, nil
+}
+
+func newTelegramBot(env *box.Env) (*telegram.Bot, error) {
+	cfg := env.Config
+	if cfg.TelegramToken == "" {
+		return nil, nil
+	}
+
+	return telegram.New(env.Logger, cfg.TelegramToken, cfg.TelegramPollTimeout, cfg.TelegramAllowedChatIDs)
+}
+
+func shutdown(ctx context.Context, logger *log.Zap, srv *server.Server, metricsServer *server.MetricsServer) error {
+	<-ctx.Done()
+	logger.Info("shutting down")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+
+	srv.Shutdown(shutdownCtx)
+
+	return metricsServer.Shutdown(shutdownCtx)
+}
+
+func closeEnv(env *box.Env) {
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+
+	if err := env.Close(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "close:", err)
+	}
 }

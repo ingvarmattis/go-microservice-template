@@ -2,42 +2,54 @@ package example
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"strings"
+	"unicode"
+
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	servergrpc "github.com/ingvarmattis/example/gen/servergrpc/example"
 	"github.com/ingvarmattis/example/src/services"
-	"google.golang.org/protobuf/types/known/emptypb"
 )
+
+const maxServiceNameBytes = 63
+
+var ErrInvalidServiceName = errors.New("service name must be 1 to 63 characters without spaces")
 
 type Handlers struct {
 	Service services.SvcLayer
 }
 
-func (s *Handlers) ServiceName(ctx context.Context, _ *emptypb.Empty) (*servergrpc.ServiceNameResponse, error) {
-	serviceName, err := s.Service.ExampleService.ServiceName(ctx)
+func (h *Handlers) ServiceName(ctx context.Context, _ *emptypb.Empty) (*servergrpc.ServiceNameResponse, error) {
+	name, err := h.Service.ExampleService.ServiceName(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("cannot get service name | %w", err)
+		return nil, err
 	}
 
-	return &servergrpc.ServiceNameResponse{Name: serviceName}, nil
+	return &servergrpc.ServiceNameResponse{Name: name}, nil
 }
 
-func (s *Handlers) Status(ctx context.Context, req *servergrpc.StatusRequest) (*servergrpc.StatusResponse, error) {
-	exists, err := s.Service.ExampleService.Exists(ctx, req.GetServiceName())
-	if err != nil {
-		return nil, fmt.Errorf("cannot get service | %w", err)
+func (h *Handlers) Status(ctx context.Context, req *servergrpc.StatusRequest) (*servergrpc.StatusResponse, error) {
+	if err := validateServiceName(req.GetServiceName()); err != nil {
+		return nil, err
 	}
 
-	return mapStatus(exists, err)
-}
+	exists, err := h.Service.ExampleService.Exists(ctx, req.GetServiceName())
+	if err != nil {
+		return nil, err
+	}
 
-func mapStatus(exists bool, err error) (*servergrpc.StatusResponse, error) {
-	switch {
-	case err != nil:
-		return nil, fmt.Errorf("cannot get status | %w", err)
-	case exists:
-		return &servergrpc.StatusResponse{Status: servergrpc.Status_REGISTERED}, nil
-	default:
+	if !exists {
 		return &servergrpc.StatusResponse{Status: servergrpc.Status_NOT_REGISTERED}, nil
 	}
+
+	return &servergrpc.StatusResponse{Status: servergrpc.Status_REGISTERED}, nil
+}
+
+func validateServiceName(name string) error {
+	if name == "" || len(name) > maxServiceNameBytes || strings.ContainsFunc(name, unicode.IsSpace) {
+		return ErrInvalidServiceName
+	}
+
+	return nil
 }

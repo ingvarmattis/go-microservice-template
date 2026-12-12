@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: example
+  namespace: example
+  labels:
+    app: example
+spec:
+  replicas: 1
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: example
+  template:
+    metadata:
+      labels:
+        app: example
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: example
+          image: IMAGE_PLACEHOLDER
+          envFrom:
+            - secretRef:
+                name: example-env
+          env:
+            - name: GOMEMLIMIT
+              value: "200MiB"
+          ports:
+            - name: grpc
+              containerPort: 8000
+            - name: http
+              containerPort: 8001
+            - name: metrics
+              containerPort: 8002
+          readinessProbe:
+            grpc:
+              port: 8000
+            periodSeconds: 10
+          livenessProbe:
+            grpc:
+              port: 8000
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: example
+  namespace: example
+spec:
+  selector:
+    app: example
+  ports:
+    - name: grpc
+      port: 8000
+    - name: http
+      port: 8001

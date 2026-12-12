@@ -1,8 +1,8 @@
 syntax = "proto3";
 
-package ingvarmattis.services.example.v1;
+package mattis.services.example.v1;
 
-option go_package = "./gen/servergrpc/example;servergrpc";
+option go_package = "github.com/ingvarmattis/example/gen/servergrpc/example;servergrpc";
 
 message ServiceNameResponse {
   string Name = 1;

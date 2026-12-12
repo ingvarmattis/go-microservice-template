@@ -1,0 +1,183 @@
+name: Go service
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: Deployment and container name in deploy/k8s
+        type: string
+        required: true
+      namespace:
+        description: Kubernetes namespace, defaults to name
+        type: string
+        default: ""
+      main-package:
+        type: string
+        default: ./cmd
+      manifests:
+        description: Directory with manifests; IMAGE_PLACEHOLDER is replaced with the pushed image
+        type: string
+        default: deploy/k8s
+      environment:
+        type: string
+        default: production
+      tailscale-client-id:
+        description: Deploy runs only when this is set
+        type: string
+        default: ""
+      tailscale-audience:
+        type: string
+        default: ""
+      tailscale-tags:
+        type: string
+        default: tag:ci
+      cluster-host:
+        description: Tailscale host the runner pings before deploying
+        type: string
+        default: k3s-server
+      rollout-timeout:
+        type: string
+        default: 180s
+      golangci-lint-version:
+        type: string
+        default: v2.16.0
+      kubectl-version:
+        type: string
+        default: v1.37.4
+    secrets:
+      KUBECONFIG:
+        required: false
+    outputs:
+      image:
+        value: ${{ jobs.build.outputs.image }}
+
+jobs:
+  lint:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: ${{ inputs.golangci-lint-version }}
+
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        id: go
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ hashFiles('**/*.go') }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+
+      - run: go vet ./...
+
+      - run: go test -race ./...
+
+      - name: Build binary
+        env:
+          MAIN_PACKAGE: ${{ inputs.main-package }}
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/app "$MAIN_PACKAGE"
+
+      - name: Image name
+        id: image
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "ref=$repo:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: prebuilt
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ${{ steps.image.outputs.ref }}
+            ${{ steps.image.outputs.repo }}:latest
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.tailscale-client-id != ''
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: ${{ needs.build.outputs.image }}
+      NAME: ${{ inputs.name }}
+      NAMESPACE: ${{ inputs.namespace || inputs.name }}
+      MANIFESTS: ${{ inputs.manifests }}
+      ROLLOUT_TIMEOUT: ${{ inputs.rollout-timeout }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ inputs.tailscale-client-id }}
+          audience: ${{ inputs.tailscale-audience }}
+          tags: ${{ inputs.tailscale-tags }}
+          ping: ${{ inputs.cluster-host }}
+
+      - uses: azure/setup-kubectl@v5
+        with:
+          version: ${{ inputs.kubectl-version }}
+
+      - name: Configure kubectl
+        env:
+          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG }}
+        run: |
+          if [ -z "$KUBECONFIG_DATA" ]; then
+            echo "::error::KUBECONFIG secret is not passed to the workflow"
+            exit 1
+          fi
+          mkdir -p ~/.kube
+          printf '%s\n' "$KUBECONFIG_DATA" > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Deploy
+        run: |
+          for f in "$MANIFESTS"/*.yaml; do
+            printf -- '---\n'
+            sed "s#IMAGE_PLACEHOLDER#${IMAGE}#g" "$f"
+          done | kubectl apply -f -
+          kubectl -n "$NAMESPACE" rollout status "deployment/$NAME" --timeout="$ROLLOUT_TIMEOUT"
+
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          kubectl -n "$NAMESPACE" get pods -o wide || true
+          kubectl -n "$NAMESPACE" describe "deployment/$NAME" || true
+          kubectl -n "$NAMESPACE" logs "deployment/$NAME" --tail=50 || true
