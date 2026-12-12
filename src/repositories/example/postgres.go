@@ -5,15 +5,14 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 )
 
-const packageName = "example"
-
 var ErrNotFound = errors.New("not found")
+
+var tracer = otel.Tracer("github.com/ingvarmattis/example/src/repositories/example")
 
 type Postgres struct {
 	pool *pgxpool.Pool
@@ -24,65 +23,48 @@ func NewPostgres(pool *pgxpool.Pool) *Postgres {
 }
 
 func (p *Postgres) ServiceName(ctx context.Context) (string, error) {
-	ctx, span := otel.Tracer(packageName).Start(ctx, "ServiceName")
+	ctx, span := tracer.Start(ctx, "ServiceName")
 	defer span.End()
 
-	query := `
+	var name string
+	err := p.pool.QueryRow(ctx, `
 select service_name
 from example.services
-limit 1;`
-
-	span.SetAttributes(attribute.String("query", query))
-
-	row := p.pool.QueryRow(ctx, query)
-
-	var serviceName string
-	if err := row.Scan(&serviceName); err != nil {
-		span.SetStatus(codes.Error, err.Error())
+order by created_at
+limit 1;`).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotFound
 	}
+	if err != nil {
+		return "", fmt.Errorf("select service | %w", err)
+	}
 
-	return serviceName, nil
+	return name, nil
 }
 
-func (p *Postgres) RegisterService(ctx context.Context, serviceName string) error {
-	ctx, span := otel.Tracer(packageName).Start(ctx, "RegisterService")
+func (p *Postgres) RegisterService(ctx context.Context, name string) error {
+	ctx, span := tracer.Start(ctx, "RegisterService")
 	defer span.End()
 
-	query := `
-insert into example.services
+	if _, err := p.pool.Exec(ctx, `
+insert into example.services (service_name)
 values ($1)
-on conflict (service_name) do nothing;`
-
-	span.SetAttributes(attribute.String("query", query))
-
-	if _, err := p.pool.Exec(ctx, query, serviceName); err != nil {
-		span.SetStatus(codes.Error, err.Error())
-		return fmt.Errorf("failed to insert service | %w", err)
+on conflict (service_name) do nothing;`, name); err != nil {
+		return fmt.Errorf("insert service | %w", err)
 	}
 
 	return nil
 }
 
-func (p *Postgres) Exists(ctx context.Context, serviceName string) (bool, error) {
-	ctx, span := otel.Tracer(packageName).Start(ctx, "Exists")
+func (p *Postgres) Exists(ctx context.Context, name string) (bool, error) {
+	ctx, span := tracer.Start(ctx, "Exists")
 	defer span.End()
 
-	query := `
-select exists (
-    select service_name
-    from example.services
-    where service_name = $1
-);`
-
-	span.SetAttributes(attribute.String("query", query))
-
-	row := p.pool.QueryRow(ctx, query, serviceName)
-
 	var exists bool
-	if err := row.Scan(&exists); err != nil {
-		span.SetStatus(codes.Error, err.Error())
-		return false, fmt.Errorf("cannot get service name | %w", err)
+	if err := p.pool.QueryRow(ctx,
+		`select exists (select 1 from example.services where service_name = $1);`, name,
+	).Scan(&exists); err != nil {
+		return false, fmt.Errorf("select service | %w", err)
 	}
 
 	return exists, nil

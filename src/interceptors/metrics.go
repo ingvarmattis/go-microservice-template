@@ -7,67 +7,46 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
-const methodNameUnknown = "unknown"
+func UnaryServerMetricsInterceptor(serviceName string) grpc.UnaryServerInterceptor {
+	namespace := strings.ReplaceAll(serviceName, "-", "_")
 
-func UnaryServerMetricsInterceptor(enabled bool, serviceName string) grpc.UnaryServerInterceptor {
-	if !enabled {
-		return func(
-			ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler,
-		) (interface{}, error) {
-			return handler(ctx, req)
-		}
-	}
+	durations := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Namespace: namespace,
+		Subsystem: "grpc",
+		Name:      "responses_duration_seconds",
+		Help:      "Response time by method and status code.",
+		Buckets:   []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10},
+	}, []string{"method", "code"})
 
-	serviceName = strings.ReplaceAll(serviceName, "-", "_")
+	errorsTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Namespace: namespace,
+		Subsystem: "grpc",
+		Name:      "error_requests_count",
+		Help:      "Error requests count by method and status code.",
+	}, []string{"method", "code"})
 
-	grpcDurations := prometheus.NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "responses_duration_seconds",
-		Help:    "Response time by method and error code.",
-		Buckets: []float64{.005, .01, .05, .1, .5, 1, 5, 10, 15, 20, 25, 30, 60, 90},
-	}, []string{"service", "subsystem", "method", "code"})
+	prometheus.MustRegister(durations, errorsTotal)
 
-	grpcErrors := prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "error_requests_count",
-		Help: "Error requests count by method and error code.",
-	}, []string{"service", "subsystem", "method", "code"})
-
-	prometheus.MustRegister(grpcDurations, grpcErrors)
-
-	return func(
-		ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler,
-	) (any, error) {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		start := time.Now()
 
-		var subsystem string
-		if md, ok := metadata.FromIncomingContext(ctx); ok {
-			if len(md.Get("grpcgateway-user-agent")) > 0 {
-				subsystem = "http"
-			} else {
-				subsystem = "grpc"
-			}
-		}
-
-		method := extractShortMethodName(info.FullMethod)
-
 		resp, err := handler(ctx, req)
-		if err != nil {
-			grpcErrors.WithLabelValues(serviceName, subsystem, method, status.Code(err).String()).Inc()
-		}
 
-		grpcDurations.WithLabelValues(serviceName, subsystem, method, status.Code(err).String()).Observe(time.Since(start).Seconds())
+		method := shortMethodName(info.FullMethod)
+		code := status.Code(err).String()
+
+		if err != nil {
+			errorsTotal.WithLabelValues(method, code).Inc()
+		}
+		durations.WithLabelValues(method, code).Observe(time.Since(start).Seconds())
 
 		return resp, err
 	}
 }
 
-func extractShortMethodName(fullMethod string) string {
-	if idx := strings.LastIndex(fullMethod, "/"); idx != -1 {
-		return fullMethod[idx+1:]
-	}
-
-	return methodNameUnknown
+func shortMethodName(fullMethod string) string {
+	return fullMethod[strings.LastIndexByte(fullMethod, '/')+1:]
 }

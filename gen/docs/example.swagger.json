@@ -29,7 +29,7 @@
           "default": {
             "description": "An unexpected error response.",
             "schema": {
-              "$ref": "#/definitions/googlerpcStatus"
+              "$ref": "#/definitions/googleRpcStatus"
             }
           }
         },
@@ -51,7 +51,7 @@
           "default": {
             "description": "An unexpected error response.",
             "schema": {
-              "$ref": "#/definitions/googlerpcStatus"
+              "$ref": "#/definitions/googleRpcStatus"
             }
           }
         },
@@ -72,7 +72,7 @@
     }
   },
   "definitions": {
-    "examplev1Status": {
+    "exampleV1Status": {
       "type": "string",
       "enum": [
         "UNKNOWN",
@@ -81,7 +81,7 @@
       ],
       "default": "UNKNOWN"
     },
-    "googlerpcStatus": {
+    "googleRpcStatus": {
       "type": "object",
       "properties": {
         "code": {
@@ -107,7 +107,7 @@
           "type": "string"
         }
       },
-      "additionalProperties": {}
+      "additionalProperties": true
     },
     "v1ServiceNameResponse": {
       "type": "object",
@@ -129,7 +129,7 @@
       "type": "object",
       "properties": {
         "Status": {
-          "$ref": "#/definitions/examplev1Status"
+          "$ref": "#/definitions/exampleV1Status"
         }
       }
     }

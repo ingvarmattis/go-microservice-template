@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  service:
+    uses: ./.github/workflows/go-service.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      name: example
+      deploy: false
+      tailscale-client-id: ${{ vars.TS_CLIENT_ID }}
+      tailscale-audience: ${{ vars.TS_AUDIENCE }}
+    secrets:
+      KUBECONFIG: ${{ secrets.KUBECONFIG }}
