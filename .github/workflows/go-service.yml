@@ -46,7 +46,7 @@ on:
         default: v2.16.0
       buf-version:
         type: string
-        default: v1.76.0
+        default: 1.76.0
       kubectl-version:
         type: string
         default: v1.37.4
