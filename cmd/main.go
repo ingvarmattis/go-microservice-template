@@ -12,7 +12,10 @@ import (
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/ingvarmattis/example/build/app/migrations"
+	exampleservergrpc "github.com/ingvarmattis/example/gen/servergrpc/example"
 	"github.com/ingvarmattis/example/gen/servergrpc/server"
 	"github.com/ingvarmattis/example/src/box"
 	_ "github.com/ingvarmattis/example/src/grpccodec"
@@ -26,7 +29,11 @@ import (
 	"github.com/ingvarmattis/example/src/telegram"
 )
 
-const shutdownTimeout = 20 * time.Second
+const (
+	shutdownTimeout   = 20 * time.Second
+	readinessInterval = 5 * time.Second
+	readinessTimeout  = 2 * time.Second
+)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -84,6 +91,7 @@ func run(ctx context.Context) error {
 	g.Go(srv.ServeHTTP)
 	g.Go(metricsServer.ListenAndServe)
 	g.Go(func() error { return bot.Run(gctx) })
+	g.Go(func() error { return watchDatabase(gctx, logger, env.PGXPool, srv, cfg.ServiceName) })
 	g.Go(func() error { return shutdown(gctx, logger, srv, metricsServer) })
 
 	if err = g.Wait(); err != nil {
@@ -106,7 +114,15 @@ func unaryInterceptors(env *box.Env) []grpc.UnaryServerInterceptor {
 		unary = append(unary, interceptors.UnaryServerTraceInterceptor(env.Tracer, cfg.ServiceName))
 	}
 
-	return append(unary, interceptors.UnaryServerLogInterceptor(env.Logger, cfg.Debug))
+	unary = append(unary, interceptors.UnaryServerLogInterceptor(env.Logger, cfg.Debug))
+
+	if env.Auth != nil {
+		unary = append(unary, interceptors.UnaryServerAuthInterceptor(env.Auth,
+			exampleservergrpc.ExampleService_ServiceName_FullMethodName,
+		))
+	}
+
+	return unary
 }
 
 func newExampleHandlers(ctx context.Context, env *box.Env) (*rpcexample.Handlers, error) {
@@ -127,6 +143,41 @@ func newTelegramBot(env *box.Env) (*telegram.Bot, error) {
 	}
 
 	return telegram.New(env.Logger, cfg.TelegramToken, cfg.TelegramPollTimeout, cfg.TelegramAllowedChatIDs)
+}
+
+// Only the readiness probe checks serviceName: a lost database drains the pod instead of restarting it.
+func watchDatabase(ctx context.Context, logger *log.Zap, pool *pgxpool.Pool, srv *server.Server, serviceName string) error {
+	ticker := time.NewTicker(readinessInterval)
+	defer ticker.Stop()
+
+	ready := true
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+
+		err := ping(ctx, pool)
+		if (err == nil) == ready {
+			continue
+		}
+		ready = err == nil
+
+		if ready {
+			logger.Info("database is reachable again, serving")
+		} else {
+			logger.Error("database is unreachable, not serving", zap.Error(err))
+		}
+		srv.SetServing(serviceName, ready)
+	}
+}
+
+func ping(ctx context.Context, pool *pgxpool.Pool) error {
+	ctx, cancel := context.WithTimeout(ctx, readinessTimeout)
+	defer cancel()
+
+	return pool.Ping(ctx)
 }
 
 func shutdown(ctx context.Context, logger *log.Zap, srv *server.Server, metricsServer *server.MetricsServer) error {

@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: params/service_name.proto
+// source: mattis/services/example/v1/service_name.proto
 
 package servergrpc
 
@@ -30,7 +30,7 @@ type ServiceNameResponse struct {
 
 func (x *ServiceNameResponse) Reset() {
 	*x = ServiceNameResponse{}
-	mi := &file_params_service_name_proto_msgTypes[0]
+	mi := &file_mattis_services_example_v1_service_name_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +42,7 @@ func (x *ServiceNameResponse) String() string {
 func (*ServiceNameResponse) ProtoMessage() {}
 
 func (x *ServiceNameResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_params_service_name_proto_msgTypes[0]
+	mi := &file_mattis_services_example_v1_service_name_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +55,7 @@ func (x *ServiceNameResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceNameResponse.ProtoReflect.Descriptor instead.
 func (*ServiceNameResponse) Descriptor() ([]byte, []int) {
-	return file_params_service_name_proto_rawDescGZIP(), []int{0}
+	return file_mattis_services_example_v1_service_name_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *ServiceNameResponse) GetName() string {
@@ -65,31 +65,31 @@ func (x *ServiceNameResponse) GetName() string {
 	return ""
 }
 
-var File_params_service_name_proto protoreflect.FileDescriptor
+var File_mattis_services_example_v1_service_name_proto protoreflect.FileDescriptor
 
-const file_params_service_name_proto_rawDesc = "" +
+const file_mattis_services_example_v1_service_name_proto_rawDesc = "" +
 	"\n" +
-	"\x19params/service_name.proto\x12\x1amattis.services.example.v1\")\n" +
+	"-mattis/services/example/v1/service_name.proto\x12\x1amattis.services.example.v1\")\n" +
 	"\x13ServiceNameResponse\x12\x12\n" +
 	"\x04Name\x18\x01 \x01(\tR\x04NameBCZAgithub.com/ingvarmattis/example/gen/servergrpc/example;servergrpcb\x06proto3"
 
 var (
-	file_params_service_name_proto_rawDescOnce sync.Once
-	file_params_service_name_proto_rawDescData []byte
+	file_mattis_services_example_v1_service_name_proto_rawDescOnce sync.Once
+	file_mattis_services_example_v1_service_name_proto_rawDescData []byte
 )
 
-func file_params_service_name_proto_rawDescGZIP() []byte {
-	file_params_service_name_proto_rawDescOnce.Do(func() {
-		file_params_service_name_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_params_service_name_proto_rawDesc), len(file_params_service_name_proto_rawDesc)))
+func file_mattis_services_example_v1_service_name_proto_rawDescGZIP() []byte {
+	file_mattis_services_example_v1_service_name_proto_rawDescOnce.Do(func() {
+		file_mattis_services_example_v1_service_name_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_mattis_services_example_v1_service_name_proto_rawDesc), len(file_mattis_services_example_v1_service_name_proto_rawDesc)))
 	})
-	return file_params_service_name_proto_rawDescData
+	return file_mattis_services_example_v1_service_name_proto_rawDescData
 }
 
-var file_params_service_name_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
-var file_params_service_name_proto_goTypes = []any{
+var file_mattis_services_example_v1_service_name_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_mattis_services_example_v1_service_name_proto_goTypes = []any{
 	(*ServiceNameResponse)(nil), // 0: mattis.services.example.v1.ServiceNameResponse
 }
-var file_params_service_name_proto_depIdxs = []int32{
+var file_mattis_services_example_v1_service_name_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
 	0, // [0:0] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
@@ -97,26 +97,26 @@ var file_params_service_name_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for field type_name
 }
 
-func init() { file_params_service_name_proto_init() }
-func file_params_service_name_proto_init() {
-	if File_params_service_name_proto != nil {
+func init() { file_mattis_services_example_v1_service_name_proto_init() }
+func file_mattis_services_example_v1_service_name_proto_init() {
+	if File_mattis_services_example_v1_service_name_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_params_service_name_proto_rawDesc), len(file_params_service_name_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mattis_services_example_v1_service_name_proto_rawDesc), len(file_mattis_services_example_v1_service_name_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   1,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_params_service_name_proto_goTypes,
-		DependencyIndexes: file_params_service_name_proto_depIdxs,
-		MessageInfos:      file_params_service_name_proto_msgTypes,
+		GoTypes:           file_mattis_services_example_v1_service_name_proto_goTypes,
+		DependencyIndexes: file_mattis_services_example_v1_service_name_proto_depIdxs,
+		MessageInfos:      file_mattis_services_example_v1_service_name_proto_msgTypes,
 	}.Build()
-	File_params_service_name_proto = out.File
-	file_params_service_name_proto_goTypes = nil
-	file_params_service_name_proto_depIdxs = nil
+	File_mattis_services_example_v1_service_name_proto = out.File
+	file_mattis_services_example_v1_service_name_proto_goTypes = nil
+	file_mattis_services_example_v1_service_name_proto_depIdxs = nil
 }

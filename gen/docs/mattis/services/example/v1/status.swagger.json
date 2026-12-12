@@ -1,7 +1,7 @@
 {
   "swagger": "2.0",
   "info": {
-    "title": "params/service_name.proto",
+    "title": "mattis/services/example/v1/status.proto",
     "version": "version not set"
   },
   "consumes": [

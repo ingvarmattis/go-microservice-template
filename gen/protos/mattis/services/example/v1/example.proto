@@ -2,18 +2,16 @@ syntax = "proto3";
 
 package mattis.services.example.v1;
 
-option go_package = "github.com/ingvarmattis/example/gen/servergrpc/example;servergrpc";
-
-import "google/protobuf/empty.proto";
 import "google/api/annotations.proto";
-import "params/service_name.proto";
-import "params/status.proto";
+import "google/protobuf/empty.proto";
+import "mattis/services/example/v1/service_name.proto";
+import "mattis/services/example/v1/status.proto";
+
+option go_package = "github.com/ingvarmattis/example/gen/servergrpc/example;servergrpc";
 
 service ExampleService {
   rpc ServiceName(google.protobuf.Empty) returns (ServiceNameResponse) {
-    option (google.api.http) = {
-      get: "/v1/service/name"
-    };
+    option (google.api.http) = {get: "/v1/service/name"};
   }
 
   rpc Status(StatusRequest) returns (StatusResponse) {

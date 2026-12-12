@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/ingvarmattis/example/src/auth"
 	"github.com/ingvarmattis/example/src/config"
 	"github.com/ingvarmattis/example/src/log"
 )
@@ -25,6 +26,7 @@ type Env struct {
 
 	PGXPool *pgxpool.Pool
 	Logger  *log.Zap
+	Auth    *auth.Verifier
 
 	Tracer        trace.Tracer
 	traceProvider *sdktrace.TracerProvider
@@ -46,6 +48,10 @@ func NewENV(ctx context.Context) (*Env, error) {
 		PGXPool: pool,
 		Logger:  log.NewZap(cfg.Debug),
 		Tracer:  noop.NewTracerProvider().Tracer(cfg.ServiceName),
+	}
+
+	if cfg.JWKSURL != "" {
+		e.Auth = auth.NewVerifier(cfg.JWKSURL, cfg.JWTIssuer)
 	}
 
 	if cfg.OpenTelemetryCollectorURL != "" {

@@ -45,6 +45,7 @@ spec:
           readinessProbe:
             grpc:
               port: 8000
+              service: example
             periodSeconds: 10
           livenessProbe:
             grpc:

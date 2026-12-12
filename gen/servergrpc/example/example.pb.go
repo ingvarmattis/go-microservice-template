@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: example.proto
+// source: mattis/services/example/v1/example.proto
 
 package servergrpc
 
@@ -22,22 +22,22 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-var File_example_proto protoreflect.FileDescriptor
+var File_mattis_services_example_v1_example_proto protoreflect.FileDescriptor
 
-const file_example_proto_rawDesc = "" +
+const file_mattis_services_example_v1_example_proto_rawDesc = "" +
 	"\n" +
-	"\rexample.proto\x12\x1amattis.services.example.v1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x19params/service_name.proto\x1a\x13params/status.proto2\x82\x02\n" +
+	"(mattis/services/example/v1/example.proto\x12\x1amattis.services.example.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a-mattis/services/example/v1/service_name.proto\x1a'mattis/services/example/v1/status.proto2\x82\x02\n" +
 	"\x0eExampleService\x12p\n" +
 	"\vServiceName\x12\x16.google.protobuf.Empty\x1a/.mattis.services.example.v1.ServiceNameResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/service/name\x12~\n" +
 	"\x06Status\x12).mattis.services.example.v1.StatusRequest\x1a*.mattis.services.example.v1.StatusResponse\"\x1d\x82\xd3\xe4\x93\x02\x17:\x01*\"\x12/v1/service/statusBCZAgithub.com/ingvarmattis/example/gen/servergrpc/example;servergrpcb\x06proto3"
 
-var file_example_proto_goTypes = []any{
+var file_mattis_services_example_v1_example_proto_goTypes = []any{
 	(*emptypb.Empty)(nil),       // 0: google.protobuf.Empty
 	(*StatusRequest)(nil),       // 1: mattis.services.example.v1.StatusRequest
 	(*ServiceNameResponse)(nil), // 2: mattis.services.example.v1.ServiceNameResponse
 	(*StatusResponse)(nil),      // 3: mattis.services.example.v1.StatusResponse
 }
-var file_example_proto_depIdxs = []int32{
+var file_mattis_services_example_v1_example_proto_depIdxs = []int32{
 	0, // 0: mattis.services.example.v1.ExampleService.ServiceName:input_type -> google.protobuf.Empty
 	1, // 1: mattis.services.example.v1.ExampleService.Status:input_type -> mattis.services.example.v1.StatusRequest
 	2, // 2: mattis.services.example.v1.ExampleService.ServiceName:output_type -> mattis.services.example.v1.ServiceNameResponse
@@ -49,27 +49,27 @@ var file_example_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for field type_name
 }
 
-func init() { file_example_proto_init() }
-func file_example_proto_init() {
-	if File_example_proto != nil {
+func init() { file_mattis_services_example_v1_example_proto_init() }
+func file_mattis_services_example_v1_example_proto_init() {
+	if File_mattis_services_example_v1_example_proto != nil {
 		return
 	}
-	file_params_service_name_proto_init()
-	file_params_status_proto_init()
+	file_mattis_services_example_v1_service_name_proto_init()
+	file_mattis_services_example_v1_status_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_example_proto_rawDesc), len(file_example_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mattis_services_example_v1_example_proto_rawDesc), len(file_mattis_services_example_v1_example_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   0,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_example_proto_goTypes,
-		DependencyIndexes: file_example_proto_depIdxs,
+		GoTypes:           file_mattis_services_example_v1_example_proto_goTypes,
+		DependencyIndexes: file_mattis_services_example_v1_example_proto_depIdxs,
 	}.Build()
-	File_example_proto = out.File
-	file_example_proto_goTypes = nil
-	file_example_proto_depIdxs = nil
+	File_mattis_services_example_v1_example_proto = out.File
+	file_mattis_services_example_v1_example_proto_goTypes = nil
+	file_mattis_services_example_v1_example_proto_depIdxs = nil
 }

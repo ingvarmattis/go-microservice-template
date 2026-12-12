@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             (unknown)
-// source: example.proto
+// source: mattis/services/example/v1/example.proto
 
 package servergrpc
 
@@ -156,5 +156,5 @@ var ExampleService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "example.proto",
+	Metadata: "mattis/services/example/v1/example.proto",
 }

@@ -25,8 +25,22 @@ an optional Telegram bot, and CI/CD that tests, builds a distroless image and de
 | `ServiceName` | `GET /v1/service/name` → `{"Name"}` | first registered service name |
 | `Status` | `POST /v1/service/status` `{"ServiceName"}` → `{"Status"}` | `REGISTERED` / `NOT_REGISTERED` |
 
-Errors use gRPC codes (`InvalidArgument`, `NotFound`, `Internal` without details); REST maps them to HTTP statuses.
+Errors use gRPC codes (`InvalidArgument`, `NotFound`, `Unauthenticated`, `Internal` without details); REST maps them to HTTP statuses.
 gRPC health (`grpc.health.v1`) and server reflection are always on.
+
+## Authentication
+
+With `EXAMPLE_JWKS_URL` set, every method except health checks and the ones listed in `unaryInterceptors`
+(`cmd/main.go`; here `ServiceName`) needs `Authorization: Bearer <JWT>` with an access token of the
+[user](https://github.com/mattis-infra/user) service. The token is checked locally against the service's Ed25519 key
+from its JWKS (fetched on the first request, refetched on an unknown `kid` at most once a minute); handlers get the caller
+with `interceptors.IdentityFromContext(ctx)` → `UserID`, `SessionID`. In the cluster the URL is
+`http://user.user.svc:8001/.well-known/jwks.json`.
+
+## Health
+
+The liveness probe checks the process (`grpc.health.v1`, empty service). The readiness probe checks the service name,
+which turns `NOT_SERVING` while Postgres doesn't answer a ping (every 5 s), so the pod leaves the Service instead of restarting.
 
 ## Configuration
 
@@ -40,6 +54,8 @@ gRPC health (`grpc.health.v1`) and server reflection are always on.
 | `EXAMPLE_DEBUG` | `false` | debug logs with request bodies |
 | `EXAMPLE_OPENTELEMETRY_COLLECTOR_URL` | empty | OTLP gRPC endpoint; tracing is off when empty |
 | `EXAMPLE_OPENTELEMETRY_USE_TLS` | `false` | |
+| `EXAMPLE_JWKS_URL` | empty | user service JWKS; authentication is off when empty |
+| `EXAMPLE_JWT_ISSUER` | `user` | expected `iss` claim |
 | `EXAMPLE_TELEGRAM_TOKEN` | empty | bot is off when empty |
 | `EXAMPLE_TELEGRAM_ALLOWED_CHAT_IDS` | – | comma-separated, required with a token; `Bot.Notify` sends to all of them |
 | `EXAMPLE_TELEGRAM_POLL_TIMEOUT` | `10s` | |
@@ -53,7 +69,8 @@ make lint       # golangci-lint v2
 make generate   # buf generate: protobuf, gRPC, vtprotobuf, gateway, OpenAPI
 ```
 
-- Protos live in [gen/protos](gen/protos); generated code in `gen/servergrpc/example`, OpenAPI in `gen/docs`.
+- Protos live in `gen/protos/mattis/services/example/v1` (buf requires the directory to match the package);
+  generated code in `gen/servergrpc/example`, OpenAPI in `gen/docs`.
 - Migrations in [build/app/migrations](build/app/migrations) are embedded and applied on start under an advisory lock
   (`public.schema_migrations`); add `<timestamp>_<name>.up.sql` files there.
 - Layers: `src/rpctransport` validates requests, `src/services` holds the logic, `src/repositories` talks to Postgres;
@@ -73,7 +90,7 @@ make generate   # buf generate: protobuf, gRPC, vtprotobuf, gateway, OpenAPI
 ```yaml
 jobs:
   service:
-    uses: ingvarmattis/go-microservice-template/.github/workflows/go-service.yml@main
+    uses: ingvarmattis/go-microservice-template/.github/workflows/go-service.yml@v1
     permissions:
       contents: read
       packages: write
@@ -86,15 +103,18 @@ jobs:
       KUBECONFIG: ${{ secrets.KUBECONFIG }}
 ```
 
-| Event | Lint | Vet, tests, build | Image `ghcr.io/<owner>/<repo>` | Deploy |
+| Event | golangci-lint, buf | Vet, tests, build | Image `ghcr.io/<owner>/<repo>` | Deploy |
 |---|---|---|---|---|
 | pull request | yes | yes | built, not pushed | no |
-| push to `main` | no | yes | `:<sha>`, `:latest` | yes, unless `deploy: false` |
+| push to `main` | no | yes | pushed as `:<sha>`, `:latest` | yes |
+
+`deploy: false` turns off both the push and the deploy; this repository passes it and `make rename` removes it.
+On pull requests buf runs lint, format and breaking-change checks (`WIRE_JSON`: what gRPC and REST clients see;
+label a PR `buf skip breaking` to allow a break) and fails if the committed generated code differs from `buf generate`.
 
 Deploy applies every `*.yaml` in `deploy/k8s` with `IMAGE_PLACEHOLDER` replaced by the image and waits for
-`deployment/<name>` in namespace `<name>` (`namespace` input to override). This repository passes `deploy: false`;
-`make rename` removes it. Other inputs: `main-package`, `manifests`,
-`environment`, `cluster-host`, `rollout-timeout`, `golangci-lint-version`, `kubectl-version`.
+`deployment/<name>` in namespace `<name>` (`namespace` input to override). Other inputs: `main-package`, `manifests`,
+`environment`, `cluster-host`, `rollout-timeout`, `golangci-lint-version`, `buf-version`, `kubectl-version`.
 
 To deploy a new service to the k3s cluster:
 
@@ -103,7 +123,11 @@ To deploy a new service to the k3s cluster:
 2. In the namespace: secrets `<name>-env` (the variables above) and `ghcr-pull`.
 3. In the repository: variables `TS_CLIENT_ID`, `TS_AUDIENCE` and secret `KUBECONFIG`.
 
-Changes to `go-service.yml` reach every service on its next run, because callers use `@main`.
+Services call the `v1` tag, so a change to `go-service.yml` reaches them only when the tag moves:
+merge, check this repository's CI, then `git tag -f v1 && git push -f origin v1`. A breaking change to the inputs gets `v2`.
+
+Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) opens weekly grouped PRs for Go modules, actions and
+Docker images. It doesn't see the tool versions in `go-service.yml` inputs and `buf.gen.yaml` plugins; bump those by hand.
 
 ## Questions and feedback
 
