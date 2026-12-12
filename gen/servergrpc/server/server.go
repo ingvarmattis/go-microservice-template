@@ -139,6 +139,15 @@ func (s *Server) ServeHTTP() error {
 	return nil
 }
 
+func (s *Server) SetServing(serviceName string, serving bool) {
+	st := healthgrpc.HealthCheckResponse_NOT_SERVING
+	if serving {
+		st = healthgrpc.HealthCheckResponse_SERVING
+	}
+
+	s.health.SetServingStatus(serviceName, st)
+}
+
 func (s *Server) Shutdown(ctx context.Context) {
 	s.health.Shutdown()
 

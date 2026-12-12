@@ -6,3 +6,6 @@ deps:
 lint:
   use:
     - MINIMAL
+breaking:
+  use:
+    - WIRE_JSON

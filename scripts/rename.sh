@@ -3,7 +3,7 @@
 set -euo pipefail
 
 old_module='github\.com/ingvarmattis/example'
-template_workflow=ingvarmattis/go-microservice-template/.github/workflows/go-service.yml@main
+template_workflow=ingvarmattis/go-microservice-template/.github/workflows/go-service.yml@v1
 
 module=${1:?usage: $0 <go-module> <name>}
 name=${2:?usage: $0 <go-module> <name>}

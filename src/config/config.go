@@ -22,6 +22,9 @@ type Config struct {
 	OpenTelemetryCollectorURL string `env:"EXAMPLE_OPENTELEMETRY_COLLECTOR_URL"`
 	OpenTelemetryUseTLS       bool   `env:"EXAMPLE_OPENTELEMETRY_USE_TLS" envDefault:"false"`
 
+	JWKSURL   string `env:"EXAMPLE_JWKS_URL"`
+	JWTIssuer string `env:"EXAMPLE_JWT_ISSUER" envDefault:"user"`
+
 	TelegramToken          string        `env:"EXAMPLE_TELEGRAM_TOKEN"`
 	TelegramPollTimeout    time.Duration `env:"EXAMPLE_TELEGRAM_POLL_TIMEOUT" envDefault:"10s"`
 	TelegramAllowedChatIDs []int64       `env:"EXAMPLE_TELEGRAM_ALLOWED_CHAT_IDS"`

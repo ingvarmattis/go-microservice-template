@@ -1,7 +1,7 @@
 {
   "swagger": "2.0",
   "info": {
-    "title": "example.proto",
+    "title": "mattis/services/example/v1/example.proto",
     "version": "version not set"
   },
   "tags": [
