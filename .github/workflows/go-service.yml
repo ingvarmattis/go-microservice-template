@@ -88,7 +88,7 @@ jobs:
           version: ${{ inputs.buf-version }}
           lint: true
           format: true
-          breaking: true
+          breaking: ${{ !contains(github.event.pull_request.labels.*.name, 'buf skip breaking') }}
           push: false
           archive: false
           pr_comment: false
