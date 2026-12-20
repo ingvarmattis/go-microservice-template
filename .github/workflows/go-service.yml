@@ -14,6 +14,10 @@ on:
       main-package:
         type: string
         default: ./cmd
+      cgo:
+        description: Build a static binary with cgo, for packages that need C
+        type: boolean
+        default: false
       manifests:
         description: Directory with manifests; IMAGE_PLACEHOLDER is replaced with the pushed image
         type: string
@@ -135,7 +139,14 @@ jobs:
       - name: Build binary
         env:
           MAIN_PACKAGE: ${{ inputs.main-package }}
-        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/app "$MAIN_PACKAGE"
+          CGO: ${{ inputs.cgo }}
+        run: |
+          if [ "$CGO" = true ]; then
+            CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -trimpath -tags netgo,osusergo \
+              -ldflags='-s -w -linkmode external -extldflags "-static"' -o dist/app "$MAIN_PACKAGE"
+          else
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/app "$MAIN_PACKAGE"
+          fi
 
       - name: Image name
         id: image

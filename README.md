@@ -113,7 +113,8 @@ On pull requests buf runs lint, format and breaking-change checks (`WIRE_JSON`: 
 label a PR `buf skip breaking` to allow a break) and fails if the committed generated code differs from `buf generate`.
 
 Deploy applies every `*.yaml` in `deploy/k8s` with `IMAGE_PLACEHOLDER` replaced by the image and waits for
-`deployment/<name>` in namespace `<name>` (`namespace` input to override). Other inputs: `main-package`, `manifests`,
+`deployment/<name>` in namespace `<name>` (`namespace` input to override). `cgo: true` builds a static binary with cgo (still
+`distroless/static`). Other inputs: `main-package`, `manifests`,
 `environment`, `cluster-host`, `rollout-timeout`, `golangci-lint-version`, `buf-version`, `kubectl-version`.
 
 To deploy a new service to the k3s cluster:
